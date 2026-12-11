@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>きゅうりカメラ</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif}
+  body{display:flex;flex-direction:column;height:100dvh}
+  video{flex:1;min-height:0;width:100%;object-fit:contain}
+  #msg{text-align:center;padding:8px;font-size:16px;min-height:1.5em}
+  button{margin:0 16px calc(16px + env(safe-area-inset-bottom));padding:24px;font-size:26px;font-weight:bold;border:0;border-radius:16px;background:#2e9e4f;color:#fff}
+  button:disabled{background:#555}
+</style>
+</head>
+<body>
+<video id="v" autoplay playsinline muted></video>
+<div id="msg">カメラを準備しています</div>
+<button id="b" disabled>撮影</button>
+<script>
+const v = document.getElementById('v'), b = document.getElementById('b'), msg = document.getElementById('msg');
+let stream = null, starting = false, count = 0;
+
+async function start() {
+  if (starting || (stream && stream.getVideoTracks()[0].readyState === 'live')) return;
+  starting = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    v.srcObject = stream;
+    await v.play();
+    b.disabled = false;
+    msg.textContent = '撮影できます';
+  } catch (e) {
+    msg.textContent = 'カメラを使えません。ブラウザのカメラ許可を確認してください（' + e.name + '）';
+  }
+  starting = false;
+}
+
+b.onclick = () => {
+  if (!v.videoWidth) return;
+  b.disabled = true;
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth;
+  c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  c.toBlob(blob => {
+    if (!blob) { msg.textContent = '撮影に失敗しました'; b.disabled = false; return; }
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'kyuuri_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' +
+      p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.jpg';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    count++;
+    msg.textContent = count + '枚 撮影（ダウンロードに保存）';
+    setTimeout(() => b.disabled = false, 1000);
+  }, 'image/jpeg', 0.92);
+};
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+start();
+</script>
+</body>
+</html>
